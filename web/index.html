@@ -9,10 +9,10 @@
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="preconnect" href="https://unpkg.com">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/app.css?v=20261208-sheet2">
   <title>언급된 맛집 | 서울 유튜브 맛집 지도</title>
   <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <script defer src="/app.js"></script>
+  <script defer src="/app.js?v=20261208-sheet2"></script>
 </head>
 <body>
   <div class="app">
@@ -28,7 +28,7 @@
     </header>
     <main class="layout">
       <aside class="sidebar" aria-label="매장 검색과 목록">
-        <button id="listSheetHandle" class="sheet-handle" type="button" aria-label="매장 목록 높이 조절" aria-valuetext="중간" title="위아래로 드래그하거나 눌러 높이 변경"><span aria-hidden="true"></span></button>
+        <button id="listSheetHandle" class="sheet-handle" type="button" aria-label="매장 목록 높이 조절" aria-valuetext="중간" title="위아래로 드래그하거나 눌러 높이 변경"><span class="sheet-grip" aria-hidden="true"></span><span class="sheet-hint" aria-hidden="true">끌어올리거나 눌러 목록 펼치기</span></button>
         <div class="sidebar-head">
           <div class="eyebrow"><span class="eyebrow-line"></span> YOUTUBE TO TABLE</div>
           <h1>영상에서 본 그 맛집,<br><strong>지도에서 바로.</strong></h1>
