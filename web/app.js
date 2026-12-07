@@ -6,6 +6,78 @@ const state = {
   userLocation: null, routeLine: null, locationMarker: null, routeRequestId: 0,
 };
 const nf = new Intl.NumberFormat('ko-KR');
+const sheetLabels = ['낮게', '중간', '높게'];
+const sheetSnaps = { list: 1, detail: 1 };
+const isMobileSheet = () => window.matchMedia('(max-width:700px)').matches;
+function sheetElement(kind) { return kind === 'list' ? document.querySelector('.sidebar') : byId('detailPanel'); }
+function sheetStops(kind) {
+  const element = sheetElement(kind);
+  const height = element.parentElement.getBoundingClientRect().height;
+  const ratios = kind === 'list' ? [.22, .43, .92] : [.28, .74, .94];
+  return [Math.min(height * .3, Math.max(kind === 'list' ? 140 : 160, height * ratios[0])), height * ratios[1], height * ratios[2]];
+}
+function applySheetHeight(kind, height) {
+  const element = sheetElement(kind);
+  element.style.setProperty('--sheet-height', Math.round(height) + 'px');
+}
+function applySheetSnap(kind) {
+  if (!isMobileSheet()) return;
+  const element = sheetElement(kind);
+  const index = sheetSnaps[kind];
+  applySheetHeight(kind, sheetStops(kind)[index]);
+  element.classList.toggle('sheet-low', index === 0);
+  const handle = kind === 'list' ? byId('listSheetHandle') : byId('detailSheetHandle');
+  if (handle) handle.setAttribute('aria-valuetext', sheetLabels[index]);
+}
+function wireSheetHandle(kind) {
+  const handle = kind === 'list' ? byId('listSheetHandle') : byId('detailSheetHandle');
+  if (!handle) return;
+  const element = sheetElement(kind);
+  let drag = null;
+  let suppressClick = false;
+  handle.addEventListener('pointerdown', event => {
+    if (!isMobileSheet() || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    drag = { id: event.pointerId, y: event.clientY, height: element.getBoundingClientRect().height, moved: false };
+    handle.setPointerCapture(event.pointerId);
+    element.classList.add('sheet-dragging');
+  });
+  handle.addEventListener('pointermove', event => {
+    if (!drag || event.pointerId !== drag.id) return;
+    const delta = drag.y - event.clientY;
+    if (Math.abs(delta) > 5) drag.moved = true;
+    if (!drag.moved) return;
+    const stops = sheetStops(kind);
+    applySheetHeight(kind, Math.max(stops[0], Math.min(stops[2], drag.height + delta)));
+  });
+  function endDrag(event) {
+    if (!drag || event.pointerId !== drag.id) return;
+    element.classList.remove('sheet-dragging');
+    if (drag.moved) {
+      const current = element.getBoundingClientRect().height;
+      const stops = sheetStops(kind);
+      sheetSnaps[kind] = stops.reduce((best, value, index) => Math.abs(value - current) < Math.abs(stops[best] - current) ? index : best, 0);
+      applySheetSnap(kind);
+      suppressClick = true;
+    }
+    drag = null;
+  }
+  handle.addEventListener('pointerup', endDrag);
+  handle.addEventListener('pointercancel', endDrag);
+  handle.addEventListener('click', event => {
+    if (!isMobileSheet()) return;
+    if (suppressClick) { event.preventDefault(); suppressClick = false; return; }
+    sheetSnaps[kind] = (sheetSnaps[kind] + 1) % 3;
+    applySheetSnap(kind);
+  });
+  handle.addEventListener('keydown', event => {
+    if (!isMobileSheet() || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    sheetSnaps[kind] = Math.max(0, Math.min(2, sheetSnaps[kind] + (event.key === 'ArrowUp' ? 1 : -1)));
+    applySheetSnap(kind);
+  });
+}
+
 try {
   const stored = JSON.parse(localStorage.getItem('influencer-place-favorites') || '[]');
   if (Array.isArray(stored)) state.favorites = new Set(stored);
@@ -249,13 +321,15 @@ function renderDetail() {
   const isFavorite = state.favorites.has(place.id);
   const tabs = [['info', '정보'], ['menu', '메뉴 · 사진'], ['reviews', '인플루언서 리뷰']];
   const content = state.tab === 'menu' ? menuHtml(place) : state.tab === 'reviews' ? reviewsHtml(place) : infoHtml(place);
-  panel.innerHTML = heroHtml(place) +
+  panel.innerHTML = '<button id="detailSheetHandle" class="sheet-handle" type="button" aria-label="매장 정보 높이 조절" aria-valuetext="' + sheetLabels[sheetSnaps.detail] + '" title="위아래로 드래그하거나 눌러 높이 변경"><span aria-hidden="true"></span></button>' + heroHtml(place) +
     '<div class="detail-summary"><div class="detail-kicker">' + escapeHtml(place.category) + ' · ' + escapeHtml(placeRegion(place)) + '</div>' +
     '<div class="detail-heading"><h2>' + escapeHtml(place.name) + '</h2><button id="savePlace" type="button" class="save-button' + (isFavorite ? ' saved' : '') + '" aria-pressed="' + isFavorite + '">' + (isFavorite ? '★ 저장됨' : '☆ 저장') + '</button></div>' +
     '<p class="detail-address">' + escapeHtml(place.address) + '</p><p class="detail-tags">' + escapeHtml(place.hashtags) + '</p>' + routePanelHtml(place) + '</div>' +
     '<div class="detail-tabs" role="tablist" aria-label="매장 정보 탭">' +
     tabs.map(tab => '<button type="button" class="detail-tab' + (state.tab === tab[0] ? ' active' : '') + '" data-tab="' + tab[0] + '" role="tab" aria-selected="' + (state.tab === tab[0]) + '">' + tab[1] + '</button>').join('') +
     '</div><div class="detail-content" role="tabpanel">' + content + '</div>';
+  applySheetSnap('detail');
+  wireSheetHandle('detail');
   panel.querySelector('#closeDetail').addEventListener('click', closeDetail);
   panel.querySelector('#savePlace').addEventListener('click', () => favoriteToggle(place.id));
   panel.querySelector('#startRoute').addEventListener('click', startRoute);
@@ -482,5 +556,8 @@ byId('installBtn').addEventListener('click', async () => {
   installPrompt = null;
   byId('installBtn').hidden = true;
 });
+wireSheetHandle('list');
+applySheetSnap('list');
+window.addEventListener('resize', () => { applySheetSnap('list'); applySheetSnap('detail'); });
 initMap();
 load();
