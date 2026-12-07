@@ -241,7 +241,7 @@ async function routeResponse(url) {
 function textResponse(body, type, status = 200) {
   return new Response(body, {
     status,
-    headers: { 'content-type': type, 'cache-control': type.includes('json') ? 'no-store' : 'public, max-age=3600' },
+    headers: { 'content-type': type, 'cache-control': /json|html|javascript|css/.test(type) ? 'no-store' : 'public, max-age=3600' },
   });
 }
 
