@@ -405,8 +405,9 @@ function fitMap() {
 }
 function initMap() {
   if (!window.L) { byId('mapError').hidden = false; return; }
-  state.map = L.map('map', { zoomControl: false, scrollWheelZoom: true }).setView([37.515, 126.995], 12);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  state.map = L.map('map', { zoomControl: false, attributionControl: false, scrollWheelZoom: true }).setView([37.515, 126.995], 12);
+  L.control.attribution({ position: 'topright' }).addTo(state.map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> 기여자',
     maxZoom: 19,
   }).addTo(state.map);
