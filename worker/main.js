@@ -42,7 +42,7 @@ function parseCSV(csv) {
 function clean(value) { return String(value == null ? '' : value).trim(); }
 function identity(value, address = false) {
   let normalized = clean(value).normalize('NFKC');
-  if (address) normalized = normalized.replace(/^서울특별시(?=\s*강남구)/, '서울');
+  if (address) normalized = normalized.replace(/^서울특별시(?=\s*\S+구)/, '서울');
   return normalized.replace(/\s+/g, '').toLocaleLowerCase('ko');
 }
 function externalUrl(value) {
@@ -187,7 +187,7 @@ async function routedFetch(url) {
     return await fetch(url, {
       headers: {
         accept: 'application/json',
-        'user-agent': 'GangnamInfluencerMap/1.0 (+https://gangnam-influencer-map-20261207.snu-chatgpt-5678.chatgpt.site)',
+        'user-agent': 'InfluencerMap/1.0 (+https://influencer-map.junner9.workers.dev)',
       },
       signal: AbortSignal.timeout(10000),
     });
@@ -246,7 +246,7 @@ function textResponse(body, type, status = 200) {
 }
 
 const icon = '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" viewBox="0 0 192 192"><rect width="192" height="192" rx="42" fill="#ffd43b"/><path d="M96 34c-31 0-55 23-55 55 0 38 55 83 55 83s55-45 55-83c0-32-24-55-55-55z" fill="#202126"/><circle cx="96" cy="89" r="22" fill="#ffd43b"/></svg>';
-const manifest = JSON.stringify({ name: '언급된 맛집 | 강남', short_name: '언급된 맛집', lang: 'ko', start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#ffd43b', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] });
+const manifest = JSON.stringify({ name: '언급된 맛집 | 서울', short_name: '언급된 맛집', lang: 'ko', start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#ffd43b', icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] });
 
 export default {
   async fetch(request) {
