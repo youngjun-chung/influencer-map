@@ -13,7 +13,7 @@ function sheetElement(kind) { return kind === 'list' ? document.querySelector('.
 function sheetStops(kind) {
   const element = sheetElement(kind);
   const height = element.parentElement.getBoundingClientRect().height;
-  const ratios = kind === 'list' ? [.22, .43, .92] : [.28, .74, .94];
+  const ratios = kind === 'list' ? [.22, .58, .92] : [.28, .74, .94];
   return [Math.min(height * .3, Math.max(kind === 'list' ? 140 : 160, height * ratios[0])), height * ratios[1], height * ratios[2]];
 }
 function applySheetHeight(kind, height) {
@@ -27,7 +27,11 @@ function applySheetSnap(kind) {
   applySheetHeight(kind, sheetStops(kind)[index]);
   element.classList.toggle('sheet-low', index === 0);
   const handle = kind === 'list' ? byId('listSheetHandle') : byId('detailSheetHandle');
-  if (handle) handle.setAttribute('aria-valuetext', sheetLabels[index]);
+  if (handle) {
+    handle.setAttribute('aria-valuetext', sheetLabels[index]);
+    const hint = handle.querySelector('.sheet-hint');
+    if (hint) hint.textContent = index === 2 ? '끌어내리거나 눌러 목록 줄이기' : '끌어올리거나 눌러 목록 펼치기';
+  }
 }
 function wireSheetHandle(kind) {
   const handle = kind === 'list' ? byId('listSheetHandle') : byId('detailSheetHandle');
@@ -35,38 +39,68 @@ function wireSheetHandle(kind) {
   const element = sheetElement(kind);
   let drag = null;
   let suppressClick = false;
-  handle.addEventListener('pointerdown', event => {
-    if (!isMobileSheet() || (event.pointerType === 'mouse' && event.button !== 0)) return;
-    event.preventDefault();
-    drag = { id: event.pointerId, y: event.clientY, height: element.getBoundingClientRect().height, moved: false };
-    handle.setPointerCapture(event.pointerId);
+  function beginDrag(y, source, id) {
+    if (!isMobileSheet()) return;
+    drag = { source, id, y, height: element.getBoundingClientRect().height, moved: false };
     element.classList.add('sheet-dragging');
-  });
-  handle.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const delta = drag.y - event.clientY;
+  }
+  function moveDrag(y) {
+    if (!drag) return;
+    const delta = drag.y - y;
     if (Math.abs(delta) > 5) drag.moved = true;
     if (!drag.moved) return;
     const stops = sheetStops(kind);
     applySheetHeight(kind, Math.max(stops[0], Math.min(stops[2], drag.height + delta)));
-  });
-  function endDrag(event) {
-    if (!drag || event.pointerId !== drag.id) return;
+  }
+  function endDrag() {
+    if (!drag) return;
     element.classList.remove('sheet-dragging');
     if (drag.moved) {
       const current = element.getBoundingClientRect().height;
       const stops = sheetStops(kind);
       sheetSnaps[kind] = stops.reduce((best, value, index) => Math.abs(value - current) < Math.abs(stops[best] - current) ? index : best, 0);
       applySheetSnap(kind);
-      suppressClick = true;
+      if (drag.source === 'pointer') {
+        suppressClick = true;
+        window.setTimeout(() => { suppressClick = false; }, 400);
+      }
     }
     drag = null;
   }
-  handle.addEventListener('pointerup', endDrag);
-  handle.addEventListener('pointercancel', endDrag);
+  handle.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch' || (event.pointerType === 'mouse' && event.button !== 0)) return;
+    event.preventDefault();
+    beginDrag(event.clientY, 'pointer', event.pointerId);
+    if (drag) handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener('pointermove', event => {
+    if (drag?.source === 'pointer' && drag.id === event.pointerId) moveDrag(event.clientY);
+  });
+  handle.addEventListener('pointerup', event => {
+    if (drag?.source === 'pointer' && drag.id === event.pointerId) endDrag();
+  });
+  handle.addEventListener('pointercancel', event => {
+    if (drag?.source === 'pointer' && drag.id === event.pointerId) endDrag();
+  });
+  handle.addEventListener('touchstart', event => {
+    if (!isMobileSheet() || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    beginDrag(touch.clientY, 'touch', touch.identifier);
+  }, { passive: true });
+  handle.addEventListener('touchmove', event => {
+    if (drag?.source !== 'touch') return;
+    const touch = Array.from(event.touches).find(item => item.identifier === drag.id);
+    if (!touch) return;
+    event.preventDefault();
+    moveDrag(touch.clientY);
+  }, { passive: false });
+  handle.addEventListener('touchend', event => {
+    if (drag?.source === 'touch' && Array.from(event.changedTouches).some(item => item.identifier === drag.id)) endDrag();
+  });
+  handle.addEventListener('touchcancel', () => { if (drag?.source === 'touch') endDrag(); });
   handle.addEventListener('click', event => {
     if (!isMobileSheet()) return;
-    if (suppressClick) { event.preventDefault(); suppressClick = false; return; }
+    if (suppressClick) { event.preventDefault(); return; }
     sheetSnaps[kind] = (sheetSnaps[kind] + 1) % 3;
     applySheetSnap(kind);
   });
@@ -321,7 +355,7 @@ function renderDetail() {
   const isFavorite = state.favorites.has(place.id);
   const tabs = [['info', '정보'], ['menu', '메뉴 · 사진'], ['reviews', '인플루언서 리뷰']];
   const content = state.tab === 'menu' ? menuHtml(place) : state.tab === 'reviews' ? reviewsHtml(place) : infoHtml(place);
-  panel.innerHTML = '<button id="detailSheetHandle" class="sheet-handle" type="button" aria-label="매장 정보 높이 조절" aria-valuetext="' + sheetLabels[sheetSnaps.detail] + '" title="위아래로 드래그하거나 눌러 높이 변경"><span aria-hidden="true"></span></button>' + heroHtml(place) +
+  panel.innerHTML = '<button id="detailSheetHandle" class="sheet-handle" type="button" aria-label="매장 정보 높이 조절" aria-valuetext="' + sheetLabels[sheetSnaps.detail] + '" title="위아래로 드래그하거나 눌러 높이 변경"><span class="sheet-grip" aria-hidden="true"></span></button>' + heroHtml(place) +
     '<div class="detail-summary"><div class="detail-kicker">' + escapeHtml(place.category) + ' · ' + escapeHtml(placeRegion(place)) + '</div>' +
     '<div class="detail-heading"><h2>' + escapeHtml(place.name) + '</h2><button id="savePlace" type="button" class="save-button' + (isFavorite ? ' saved' : '') + '" aria-pressed="' + isFavorite + '">' + (isFavorite ? '★ 저장됨' : '☆ 저장') + '</button></div>' +
     '<p class="detail-address">' + escapeHtml(place.address) + '</p><p class="detail-tags">' + escapeHtml(place.hashtags) + '</p>' + routePanelHtml(place) + '</div>' +
