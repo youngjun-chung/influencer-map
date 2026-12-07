@@ -1,6 +1,6 @@
 const byId = id => document.getElementById(id);
 const state = {
-  places: [], filtered: [], selectedId: null, category: '전체', query: '', favoritesOnly: false,
+  places: [], filtered: [], selectedId: null, category: '전체', region: '전체', query: '', favoritesOnly: false,
   favorites: new Set(), tab: 'info', map: null, markers: new Map(), layer: null,
   routeMode: 'walking', routeStatus: 'idle', routeMessage: '', route: null,
   userLocation: null, routeLine: null, locationMarker: null, routeRequestId: 0,
@@ -51,14 +51,37 @@ function favoriteToggle(id) {
   renderAll();
   if (state.selectedId === id) renderDetail();
 }
+function placeRegion(place) {
+  return /서울(?:특별시)?\s*(\S+구)/.exec(place.address)?.[1] || "서울";
+}
 function getFiltered() {
   const query = state.query.toLocaleLowerCase('ko').trim();
   return state.places.filter(place => {
+    if (state.region !== '전체' && placeRegion(place) !== state.region) return false;
     if (state.category !== '전체' && place.category !== state.category) return false;
     if (state.favoritesOnly && !state.favorites.has(place.id)) return false;
     if (!query) return true;
     const haystack = [place.name, place.address, place.category, place.hashtags, ...place.mentions.map(item => item.creator)].join(' ').toLocaleLowerCase('ko');
     return haystack.includes(query);
+  });
+}
+function renderRegions() {
+  const regions = ['전체', '강남구', '관악구', '용산구'];
+  const container = byId('regionFilters');
+  container.innerHTML = '';
+  regions.forEach(region => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'chip' + (state.region === region ? ' active' : '');
+    button.textContent = region;
+    button.setAttribute('aria-pressed', state.region === region ? 'true' : 'false');
+    button.addEventListener('click', () => {
+      state.region = region;
+      renderRegions();
+      renderAll();
+      fitMap();
+    });
+    container.appendChild(button);
   });
 }
 function renderCategories() {
@@ -227,7 +250,7 @@ function renderDetail() {
   const tabs = [['info', '정보'], ['menu', '메뉴 · 사진'], ['reviews', '인플루언서 리뷰']];
   const content = state.tab === 'menu' ? menuHtml(place) : state.tab === 'reviews' ? reviewsHtml(place) : infoHtml(place);
   panel.innerHTML = heroHtml(place) +
-    '<div class="detail-summary"><div class="detail-kicker">' + escapeHtml(place.category) + ' · 강남구</div>' +
+    '<div class="detail-summary"><div class="detail-kicker">' + escapeHtml(place.category) + ' · ' + escapeHtml(placeRegion(place)) + '</div>' +
     '<div class="detail-heading"><h2>' + escapeHtml(place.name) + '</h2><button id="savePlace" type="button" class="save-button' + (isFavorite ? ' saved' : '') + '" aria-pressed="' + isFavorite + '">' + (isFavorite ? '★ 저장됨' : '☆ 저장') + '</button></div>' +
     '<p class="detail-address">' + escapeHtml(place.address) + '</p><p class="detail-tags">' + escapeHtml(place.hashtags) + '</p>' + routePanelHtml(place) + '</div>' +
     '<div class="detail-tabs" role="tablist" aria-label="매장 정보 탭">' +
@@ -382,7 +405,7 @@ function fitMap() {
 }
 function initMap() {
   if (!window.L) { byId('mapError').hidden = false; return; }
-  state.map = L.map('map', { zoomControl: false, scrollWheelZoom: true }).setView([37.5106, 127.045], 13);
+  state.map = L.map('map', { zoomControl: false, scrollWheelZoom: true }).setView([37.515, 126.995], 12);
   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> 기여자',
     maxZoom: 19,
@@ -417,6 +440,7 @@ async function load(refresh = false) {
     const sync = byId('syncState');
     sync.classList.toggle('live', data.source === 'sheet');
     sync.textContent = data.source === 'sheet' ? (refresh ? '방금 구글 시트 내용을 반영했습니다' : '구글 시트 데이터 · 수정 후 시트 갱신') : '시트를 읽지 못해 저장된 데이터를 표시합니다';
+    renderRegions();
     renderCategories();
     renderAll();
     if (state.map && state.places.length) {
